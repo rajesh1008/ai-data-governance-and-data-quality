@@ -87,8 +87,9 @@ make ch01
 | 38 | `python -m haldenkit ch38 --workdir data` | `haldenkit.autopsy_merge` | `--inject page-approve`, `--inject vendor-merge-side-effect`, `--inject survivor-markings` |
 | 39 | `python -m haldenkit ch39 --workdir data` | `haldenkit.agent_contract` | `--inject description-unpinned`, `--inject memory-without-provenance`, `--inject freshness-without-definition` |
 | 40 | `python -m haldenkit ch40 --workdir data` | `haldenkit.documents` | `--inject hide-as-permission`, `--inject label-from-text`, `--inject generated-as-evidence` |
+| 41 | `python -m haldenkit ch41 --workdir data` | `haldenkit.retention` | `--inject delete-ignores-hold`, `--inject embedding-as-anonymous`, `--inject restore-without-ledger` |
 
-`make ch27` through `make ch40` are also defined, and are equivalent to the `python -m haldenkit` commands above. The SQL under `pipelines/inventory/` is the Chapter 1 finance pipeline the reconciliation lab runs.
+`make ch27` through `make ch41` are also defined, and are equivalent to the `python -m haldenkit` commands above. The SQL under `pipelines/inventory/` is the Chapter 1 finance pipeline the reconciliation lab runs.
 
 Paper exercises in the book (written questions, no command) are not reproduced here.
 

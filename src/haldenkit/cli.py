@@ -837,9 +837,28 @@ def ch40(workdir: Path, inject: str | None = None) -> dict:
     return {"documents": out, "report_file": str(Path(workdir) / "documents-report.md"), "log_file": str(Path(workdir) / "documents-log.csv")}
 
 
+def ch41(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 41: retention, deletion and evidence. The annual HR-10 disposal batch, the retention lineage map of every
+    store a personnel record reached (copies, a test environment, a vector index, generated summaries, agent memory,
+    assistant transcripts, MCP server logs, gateway logs, backups), the legal hold resolved into objects, the vector-index
+    probe, the disposal run, purge times, the backup restore drill, the deletion state machine, Copperfield, three
+    failure injections. Deterministic; Worked scenario (haldenkit.retention). Writes retention-report.md and
+    retention-log.csv."""
+    from . import retention as rt
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "retention-report.md").write_text(rt.report_markdown())
+    (Path(workdir) / "retention-log.csv").write_text(rt.log_csv())
+    out = rt.run_chapter()
+    inj = {"delete-ignores-hold": rt.inject_delete_ignores_hold, "embedding-as-anonymous": rt.inject_embedding_as_anonymous,
+           "restore-without-ledger": rt.inject_restore_without_ledger}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"retention": out, "report_file": str(Path(workdir) / "retention-report.md"), "log_file": str(Path(workdir) / "retention-log.csv")}
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="halden-kit")
-    p.add_argument("chapter", choices=["ch01", "ch02", "ch03", "ch04", "ch05", "ch06", "ch07", "ch08", "ch09", "ch10", "ch11", "ch12", "ch13", "ch14", "ch15", "ch16", "ch17", "ch18", "ch19", "ch20", "ch21", "ch22", "ch23", "ch24", "ch25", "ch26", "ch27", "ch28", "ch29", "ch30", "ch31", "ch32", "ch33", "ch34", "ch35", "ch36", "ch37", "ch38", "ch39", "ch40"])
+    p.add_argument("chapter", choices=["ch01", "ch02", "ch03", "ch04", "ch05", "ch06", "ch07", "ch08", "ch09", "ch10", "ch11", "ch12", "ch13", "ch14", "ch15", "ch16", "ch17", "ch18", "ch19", "ch20", "ch21", "ch22", "ch23", "ch24", "ch25", "ch26", "ch27", "ch28", "ch29", "ch30", "ch31", "ch32", "ch33", "ch34", "ch35", "ch36", "ch37", "ch38", "ch39", "ch40", "ch41"])
     p.add_argument("--workdir", default="data", type=Path)
     p.add_argument("--inject-consignment", metavar="PLANT", default=None,
                    help="Chapter 1 failure injection: mark PLANT's consignment by storage location CNSG")
@@ -861,7 +880,7 @@ def main(argv: list[str] | None = None) -> None:
                                         "expired-standard", "mean-score", "no-reconstructor",
                                         "restate-name", "publish-on-similarity", "name-match-edge", "count-the-stand-in", "retrieval-as-rule", "blunt-switch",
                                         "trust-the-score", "one-curve-for-all-classes", "fail-open-on-missing",
-                                        "average-score-gate", "grader-grades-itself", "golden-set-from-the-prompt-examples", "criteria-after-week-six", "count-with-no-baseline", "no-reviewer-limit", "queue-sorted-by-age", "record-without-evidence", "limit-raised-at-quarter-end", "direct-queries-open", "thesaurus-as-definition", "fail-open-on-missing", "service-identity-reads-all", "threshold-only", "unclassified-default-open", "filter-after-retrieval", "authority-from-text", "no-version-check", "fallback-to-direct", "no-preaggregation", "one-database", "classify-by-record", "bypass-for-sync", "exception-without-expiry", "bulk-approve", "service-credential-signs", "rules-unreviewed", "bulk-merge", "bank-by-recency", "overwrite-local", "page-approve", "vendor-merge-side-effect", "survivor-markings", "description-unpinned", "memory-without-provenance", "freshness-without-definition", "hide-as-permission", "label-from-text", "generated-as-evidence"], default=None,
+                                        "average-score-gate", "grader-grades-itself", "golden-set-from-the-prompt-examples", "criteria-after-week-six", "count-with-no-baseline", "no-reviewer-limit", "queue-sorted-by-age", "record-without-evidence", "limit-raised-at-quarter-end", "direct-queries-open", "thesaurus-as-definition", "fail-open-on-missing", "service-identity-reads-all", "threshold-only", "unclassified-default-open", "filter-after-retrieval", "authority-from-text", "no-version-check", "fallback-to-direct", "no-preaggregation", "one-database", "classify-by-record", "bypass-for-sync", "exception-without-expiry", "bulk-approve", "service-credential-signs", "rules-unreviewed", "bulk-merge", "bank-by-recency", "overwrite-local", "page-approve", "vendor-merge-side-effect", "survivor-markings", "description-unpinned", "memory-without-provenance", "freshness-without-definition", "hide-as-permission", "label-from-text", "generated-as-evidence", "delete-ignores-hold", "embedding-as-anonymous", "restore-without-ledger"], default=None,
                    help="Chapter 9 (team-decider, paused-clock), Chapter 10 (recrawl, expired-licence) or Chapter 11 "
                         "(vendor-bump, ossie-migration, team-owner) or Chapter 12 (quarter-end, manager-observer) or Chapter 13 (single-dialect, no-schema, guess-dynamic) or Chapter 14 (short-window, count-inferred, trust-declared) or Chapter 15 (formula-only, rank-by-usage, resolve-by-majority) or Chapter 16 (bare-name, grain-fanout, calendar-in-code) or Chapter 17 (renamed-id, model-says-clear, fail-open) or Chapter 18 (table-clock, average-score, field-only) or Chapter 19 (one-tolerance, unlabelled, team-sets) or Chapter 20 (gate-on-anomaly, learn-from-dirty, one-number) or Chapter 21 (no-before-image, humans-only-notice, no-ordering) or Chapter 22 (rename-in-place, schema-only, no-overlap) or Chapter 23 (table-max, load-time-as-event-time, caveat-only) or Chapter 24 (expired-standard, mean-score, no-reconstructor) or Chapter 25 (restate-name, publish-on-similarity, name-match-edge) or Chapter 26 (count-the-stand-in, retrieval-as-rule, blunt-switch) or Chapter 27 (trust-the-score, one-curve-for-all-classes, fail-open-on-missing) or Chapter 28 (average-score-gate, grader-grades-itself, golden-set-from-the-prompt-examples) or Chapter 29 (criteria-after-week-six, count-with-no-baseline, no-reviewer-limit) or Chapter 30 (queue-sorted-by-age, record-without-evidence, limit-raised-at-quarter-end) "
                         "failure injection")
@@ -884,6 +903,9 @@ def main(argv: list[str] | None = None) -> None:
         return
     if a.chapter == "ch37":
         print(json.dumps(ch37(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch41":
+        print(json.dumps(ch41(a.workdir, a.inject), indent=2, default=str))
         return
     if a.chapter == "ch40":
         print(json.dumps(ch40(a.workdir, a.inject), indent=2, default=str))
