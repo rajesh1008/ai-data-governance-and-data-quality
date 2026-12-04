@@ -130,7 +130,9 @@ BINDING = ("binds", "binds by contract")
 DETAILS = {"questionnaire_pages": 40, "questionnaire_article_10_section": 7, "days_after_committee": (QUESTIONNAIRE - COMMITTEE).days,
            "model_vendors": 4, "vendors_with_current_documents": 2,
            "automated_decision_uses_listed_2029": 4, "automated_decision_uses_2030": 7,
-           "hx_units_in_the_eu_since": 2028}
+           "hx_units_in_the_eu_since": 2028,
+           "data_sheet_first_working_days": 9, "data_sheet_second_working_days": 2, "bench_firmware_change_year": 2029,
+           "o05_tolerance_breaches_in_the_quarter": 2, "o05_edge_last_observed_days_before_quarter_end": 11}
 
 
 def _iso(d: dt.date) -> str:
