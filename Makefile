@@ -2,7 +2,7 @@ PY ?= python3
 VENV ?= .venv-kit
 BIN = $(VENV)/bin
 
-.PHONY: setup test clean ch01 ch02 ch03 ch04 ch05 ch06 ch07 ch08 ch09 ch10 ch11 ch12 ch13 ch14 ch15 ch16 ch17 ch18 ch19 ch20 ch21 ch22 ch23 ch24 ch25 ch26 ch27 ch28 ch29 ch30 ch31 ch32 ch33 ch34 ch35 ch36 ch37 ch38 ch39 ch40 ch41
+.PHONY: setup test clean ch01 ch02 ch03 ch04 ch05 ch06 ch07 ch08 ch09 ch10 ch11 ch12 ch13 ch14 ch15 ch16 ch17 ch18 ch19 ch20 ch21 ch22 ch23 ch24 ch25 ch26 ch27 ch28 ch29 ch30 ch31 ch32 ch33 ch34 ch35 ch36 ch37 ch38 ch39 ch40 ch41 ch42
 
 setup:
 	$(PY) -m venv $(VENV)
@@ -134,6 +134,9 @@ ch40:
 
 ch41:
 	$(BIN)/python -m haldenkit ch41 --workdir data
+
+ch42:
+	$(BIN)/python -m haldenkit ch42 --workdir data
 
 clean:
 	rm -rf data/*.sqlite data/*.csv data/*.md data/*.yml data/*.yaml .pytest_cache

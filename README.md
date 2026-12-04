@@ -88,6 +88,7 @@ make ch01
 | 39 | `python -m haldenkit ch39 --workdir data` | `haldenkit.agent_contract` | `--inject description-unpinned`, `--inject memory-without-provenance`, `--inject freshness-without-definition` |
 | 40 | `python -m haldenkit ch40 --workdir data` | `haldenkit.documents` | `--inject hide-as-permission`, `--inject label-from-text`, `--inject generated-as-evidence` |
 | 41 | `python -m haldenkit ch41 --workdir data` | `haldenkit.retention` | `--inject delete-ignores-hold`, `--inject embedding-as-anonymous`, `--inject restore-without-ledger` |
+| 42 | `python -m haldenkit ch42 --workdir data` | `haldenkit.obligations` | `--inject evidence-by-assertion`, `--inject pre-omnibus-dates`, `--inject headquarters-only` |
 
 `make ch27` through `make ch41` are also defined, and are equivalent to the `python -m haldenkit` commands above. The SQL under `pipelines/inventory/` is the Chapter 1 finance pipeline the reconciliation lab runs.
 
