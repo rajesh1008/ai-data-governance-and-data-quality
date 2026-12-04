@@ -1,0 +1,5 @@
+# Pinned versions used to produce the verified outputs printed in the book (see VERIFIED-OUTPUTS.md)
+sqlglot==30.35.0
+PyYAML==6.0.4
+matplotlib==3.11.2
+pytest==9.2.0

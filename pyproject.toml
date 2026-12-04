@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "halden-kit"
+version = "0.1.0"
+description = "Companion lab kit for the book AI for Data Governance and Data Quality. Seeded synthetic fixtures for Halden Manufacturing and Copperfield Dairy, plus the chapter commands the labs and exercises tell readers to run."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{name = "Rajesh Ranjan Mahapatra"}]
+dependencies = [
+  "sqlglot>=25,<31",
+  "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+figures = ["matplotlib>=3.8"]
+dev = ["pytest>=8", "matplotlib>=3.8"]
+
+[project.scripts]
+halden-kit = "haldenkit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+haldenkit = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,944 @@
+"""Command line entry point: `halden-kit ch01 --workdir data/`."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from . import fixtures, reconcile, lineage, definitions, decision_map, inject, governance, value
+
+HERE = Path(__file__).resolve().parents[2]
+
+
+def ch01(workdir: Path, inject_plant: str | None = None) -> dict:
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    if inject_plant:
+        inject.consignment_by_location(paths.db, inject_plant)
+    skipped = reconcile.run_pipelines(paths.db, pipes)
+    b = reconcile.bridge(paths.db, rerun_copilot=bool(inject_plant))
+    graph, unresolved = lineage.parse_directory(pipes)
+    rec = definitions.conflict_record(definitions.inventory_definitions(),
+                                      consequence="two inventory figures in one audit committee pack")
+    return {
+        "finance_figure_usd": b.finance_figure_usd,
+        "copilot_figure_usd": b.copilot_figure_usd,
+        "gap_usd": round(b.copilot_figure_usd - b.finance_figure_usd, 2),
+        "bridge": {"timing": b.timing_usd, "consigned_CNSG_P19": b.consigned_cnsg_usd,
+                   "eo_reserve": b.eo_reserve_usd, "in_transit_adj": -b.in_transit_usd},
+        "unexplained_usd": b.unexplained_usd,
+        "skipped_dynamic": skipped,
+        "table_edges": graph.status_counts("table"),
+        "column_edges": graph.status_counts("column"),
+        "unresolved": unresolved,
+        "unfiltered_flags": reconcile.find_unfiltered_flags(paths.db),
+        "conflict_attributes": rec.differing_attributes if rec else {},
+        "conflict_decision_from": rec.decision_needed_from if rec else "",
+        "decision_map": decision_map.to_markdown(decision_map.halden_q3_map()),
+    }
+
+
+def ch02(workdir: Path) -> dict:
+    """Chapter 2: the governance vocabulary run against the Halden fixtures."""
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    g = governance
+    names0, reg0 = g.registry_end_of_chapter_1()
+    names1, reg1 = g.registry_after_naming()
+    import dataclasses
+    reg2 = dict(reg1)
+    reg2["INV-COPILOT"] = dataclasses.replace(reg1["INV-COPILOT"], owner="Operations nominee (placeholder)", status="approved")
+    reg3 = dict(reg1)
+    reg3["INV-FIN-Q"] = dataclasses.replace(reg1["INV-FIN-Q"], owner=None)
+    res = lambda t, n, r: dataclasses.asdict(g.resolve(t, n, r))
+    prov = g.to_prov_n(graph, "rpt_board_inventory")
+    return {
+        "universe": g.describe_universe(paths.db, "wh_inv_snapshot_daily", ("plant_id", "material_id"), "snapshot_date"),
+        "row": g.annotate_row(paths.db, "2026-09-30", "P19", "M00000"),
+        "authority": g.authority_audit(graph, "rpt_board_inventory"),
+        "raci": {"as_found": g.raci_problems("approve a business definition", {"CFO": "A", "COO": "A", "steward": "R", "analyst": "C"}),
+                 "repaired": g.raci_problems("approve a business definition", {"CFO": "A", "steward": "R", "analyst": "C"})},
+        "prov": {k: prov[k] for k in ("entities", "activities", "derivations")} | {"text": prov["text"]},
+        "resolve": {
+            "end_of_chapter_1: 'inventory'": res("inventory", names0, reg0),
+            "after naming: 'inventory, net, quarter-end'": res("inventory, net, quarter-end", names1, reg1),
+            "after naming: 'inventory, gross, latest snapshot'": res("inventory, gross, latest snapshot", names1, reg1),
+            "owner nominated and signs: 'inventory, gross, latest snapshot'": res("inventory, gross, latest snapshot", names1, reg2),
+            "injection, finance owner leaves: 'inventory, net, quarter-end'": res("inventory, net, quarter-end", names1, reg3),
+            "unregistered: 'on-time delivery'": res("on-time delivery", names1, reg1),
+        },
+        "fitness": [
+            g.fitness(paths.db, g.UseSpec("quarter-end reporting to the board", "2026-10-22", required_snapshot="2026-09-30")),
+            g.fitness(paths.db, g.UseSpec("P19 production planning, snapshot 3 days old", "2026-10-08", max_age_days=1, plant="P19", owned_stock_only=True)),
+            g.fitness(paths.db, g.UseSpec("P19 production planning, snapshot 1 day old", "2026-10-06", max_age_days=1, plant="P19", owned_stock_only=True)),
+        ],
+    }
+
+
+def ch03(workdir: Path) -> dict:
+    """Chapter 3: the evidence-graded value map and the agents that cannot start."""
+    import dataclasses
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    assets = dict(governance.ASSETS)
+    ready0 = value.readiness(value.AGENTS, names, reg, assets, graph)
+    # Step 1 of the plan: a named owner for the warehouse snapshot table
+    assets1 = dict(assets)
+    assets1["wh_inv_snapshot_daily"] = dataclasses.replace(assets["wh_inv_snapshot_daily"], owner="Walt Brubaker")
+    ready1 = value.readiness(value.AGENTS, names, reg, assets1, graph)
+    # Failure injection: both unowned warehouse tables now have owners, then the finance definition's owner leaves
+    assets2 = dict(assets1)
+    assets2["stg_inventory_q_end"] = dataclasses.replace(assets["stg_inventory_q_end"], owner="Walt Brubaker")
+    ready2 = value.readiness(value.AGENTS, names, reg, assets2, graph)
+    reg3 = dict(reg)
+    reg3["INV-FIN-Q"] = dataclasses.replace(reg["INV-FIN-Q"], owner=None)
+    ready3 = value.readiness(value.AGENTS, names, reg3, assets2, graph)
+    short = lambda r: {a["agent"]: a["can_start"] for a in r["agents"]}  # noqa: E731
+    return {
+        "gap_by_cause": value.gap_by_cause(paths.db),
+        "consignment_exposure": value.consignment_exposure(paths.db, "2026-10-05"),
+        "filed_cases": [dataclasses.asdict(c) for c in value.FILED_CASES],
+        "case_summary": value.case_summary(),
+        "wilson_7_of_100": value.wilson(7, 100),
+        "scenario_inputs": value.SCENARIO,
+        "m1_labour_total_usd": (value.SCENARIO["analysts_in_close"] * value.SCENARIO["days_per_quarter_reconciling"]
+                                * value.SCENARIO["quarters"] * value.SCENARIO["loaded_day_usd"]),
+        "first_map": {"items": [dataclasses.asdict(i) for i in value.first_map()], "headline": value.headline(value.first_map())},
+        "second_map": {"items": [dataclasses.asdict(i) for i in value.second_map(paths.db)], "headline": value.headline(value.second_map(paths.db))},
+        "readiness": ready0,
+        "blocker_counts": value.blocker_counts(ready0["agents"]),
+        "unblock_plan": value.unblock_plan(ready0["agents"]),
+        "after_owner_of_snapshot_table": short(ready1),
+        "after_both_tables_owned": short(ready2),
+        "after_finance_definition_owner_leaves": short(ready3),
+        "after_owner_leaves_blockers": {a["agent"]: a["blockers"] for a in ready3["agents"] if a["blockers"]},
+    }
+
+
+def ch04(workdir: Path) -> dict:
+    """Chapter 4: what a model can draft and what only a person can sign (deterministic stand-in drafters)."""
+    from . import capability
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    return {"note": "No language model is called. The drafters are deterministic stand-ins; see haldenkit.capability.",
+            "capability": capability.run_demo(paths.db, graph, names, reg)}
+
+
+def ch05(workdir: Path) -> dict:
+    """Chapter 5: name the owners, score twelve candidate workflows, baseline before tools, write the
+    mechanism sentence. Deterministic; the question queue is seeded (haldenkit.workflow_scoring)."""
+    from . import workflow_scoring
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    return {"note": "Worked scenario. No language model is called; the question queue is generated from seed 20261028.",
+            "week_one": workflow_scoring.run_week_one(paths.db, graph, names, reg)}
+
+
+def ch06(workdir: Path) -> dict:
+    """Chapter 6: grade published evidence, trace two quoted numbers, recompute a commissioned study and
+    size Halden's prize four ways. Deterministic; the deck is a Worked scenario (haldenkit.evidence_grades)."""
+    from . import evidence_grades
+    paths = fixtures.build(workdir)
+    return {"evidence": evidence_grades.run_chapter(paths.db)}
+
+
+def ch07(workdir: Path) -> dict:
+    """Chapter 7: the Claim-Status Ledger, the claim audit and the eleven-instance test. Deterministic and seeded;
+    Halden's documents and events are a Worked scenario (haldenkit.claims). Writes claim-status-ledger.csv."""
+    from . import claims
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    (workdir / "claim-status-ledger.csv").write_text(claims.to_csv(claims.ledger_at("2026-12-31")))
+    return {"claims": claims.run_chapter(), "csv": str(workdir / "claim-status-ledger.csv")}
+
+
+def ch08(workdir: Path, inject_owner: bool = False) -> dict:
+    """Chapter 8: the forty-question diagnostic over the four arcs. Deterministic; Halden's notes are a Worked
+    scenario (haldenkit.diagnostic). Writes diagnostic-question-bank.md and the arc 2 report."""
+    from . import diagnostic as dg
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    (workdir / "diagnostic-question-bank.md").write_text(dg.bank_markdown())
+    notes = dg.notes_for(2)
+    if inject_owner:
+        notes = dg.inject_owner_contradiction(notes)
+    (workdir / "diagnostic-report-arc2.md").write_text(dg.report_markdown(dg.report(2, notes)))
+    return {"diagnostic": dg.run_chapter(), "bank": str(workdir / "diagnostic-question-bank.md"),
+            "arc2_report": str(workdir / "diagnostic-report-arc2.md")}
+
+
+def ch09(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 9: governance as a service. The operating-model matrix, the service catalogue with published levels,
+    the first four weeks of requests, the pooling model and a RACI for six data products. Deterministic; Halden's
+    requests and names are a Worked scenario (haldenkit.opmodel). Writes governance-service-catalogue.md."""
+    from . import opmodel as om
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    cat = om.PUBLISHED
+    if inject == "team-decider":
+        cat = om.inject_team_decider()
+    elif inject == "paused-clock":
+        cat = om.inject_paused_clock()
+    (Path(workdir) / "governance-service-catalogue.md").write_text(om.catalogue_markdown(cat))
+    out = om.run_chapter(graph, names, reg)
+    out["catalogue_checked"] = {"inject": inject, "problems": om.catalogue_problems(cat)}
+    return {"opmodel": out, "catalogue_file": str(Path(workdir) / "governance-service-catalogue.md")}
+
+
+def ch10(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 10: inventory before enrichment. The catalogue record specification, the measured denominator,
+    the sweep for assets the crawler cannot see, completeness by exhaustivity and specificity, the 29 tools collapsed
+    to one register, owners and licences tested, and the enrichment gate. Deterministic; Halden's catalogue export
+    and sweep are a Worked scenario (haldenkit.catalogue_audit). Writes catalogue-record-spec.md."""
+    from . import catalogue_audit as ca
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "catalogue-record-spec.md").write_text(ca.record_spec_markdown())
+    out = ca.run_chapter(graph, names, reg)
+    if inject == "recrawl":
+        out["injected"] = {"inject": inject, "effect": ca.recrawl_effect()}
+    elif inject == "expired-licence":
+        lc = ca.licence_check(licences=ca.inject_expired_licence())
+        out["injected"] = {"inject": inject, "effect": {k: x for k, x in lc.items() if k != "rows"},
+                           "problems": [p for r in lc["rows"] for p in r["problems"]]}
+    return {"catalogue_audit": out, "spec_file": str(Path(workdir) / "catalogue-record-spec.md")}
+
+
+def ch11(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 11: metadata standards and interoperability. The mapping of 28 concepts across DCAT 3, PROV-O,
+    OpenLineage, ODCS and Apache Ossie; the Halden interchange profile; round trips; the export acceptance tests;
+    a week of OpenLineage run events; two contracts and one semantic model through their versions; the versioned
+    interoperability test. Deterministic; Halden's artefacts are a Worked scenario (haldenkit.interop).
+    Writes interchange-profile.md."""
+    from . import interop as io
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "interchange-profile.md").write_text(io.mapping_markdown())
+    out = io.run_chapter(graph, names, reg)
+    if inject == "vendor-bump":
+        out["injected"] = {"inject": inject, "effect": io.inject_vendor_bump()}
+    elif inject == "ossie-migration":
+        t = io.versioned_test(migrate_with=io.naive_migrate_ossie)
+        out["injected"] = {"inject": inject, "effect": [r for r in t["rows"] if "after migration" in r["artefact"]]}
+    elif inject == "team-owner":
+        ev = io.inject_team_owner(io.week_of_runs(graph))
+        out["injected"] = {"inject": inject, "effect": sorted({p for e in ev for p in io.event_problems(e)})}
+    return {"interop": out, "profile_file": str(Path(workdir) / "interchange-profile.md")}
+
+
+def ch12(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 12: a fortnight in three places. Random-moment time-use sampling of stewards, engineers and the P19
+    plant; the question after each task; lineage requests by week; the assistant's first use case before and after;
+    three design changes. Deterministic; Halden's people and days are a Worked scenario (haldenkit.timeuse).
+    Writes observation-protocol.md."""
+    from . import timeuse as tu
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "observation-protocol.md").write_text(tu.protocol_markdown())
+    out = tu.run_chapter(graph, names, reg)
+    if inject == "quarter-end":
+        out["injected"] = {"inject": inject, "effect": tu.quarter_end_effect()}
+    elif inject == "manager-observer":
+        out["injected"] = {"inject": inject, "effect": tu.schedule_problems(tu.inject_manager_observer())}
+    return {"timeuse": out, "protocol_file": str(Path(workdir) / "observation-protocol.md")}
+
+
+def ch13(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 13: lineage is code. The deterministic parser over the whole pipeline estate (2,400 files in
+    scope): census, four passes, the parser coverage report, the unresolved-construct list, accuracy against the
+    generator's record and the 120 keyed files, the board chain, tables with two writers. Deterministic; Halden's
+    estate is a Worked scenario (haldenkit.estate). Writes parser-coverage-report.md and unresolved-constructs.csv."""
+    from . import estate as es
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "parser-coverage-report.md").write_text(es.coverage_markdown())
+    (Path(workdir) / "unresolved-constructs.csv").write_text(es.unresolved_csv())
+    out = es.run_chapter(graph, names, reg)
+    if inject == "single-dialect":
+        out["injected"] = {"inject": inject, "effect": es.inject_single_dialect()}
+    elif inject == "no-schema":
+        out["injected"] = {"inject": inject, "effect": es.inject_no_schema()}
+    elif inject == "guess-dynamic":
+        out["injected"] = {"inject": inject, "effect": es.inject_guess_dynamic()}
+    return {"estate": out, "report_file": str(Path(workdir) / "parser-coverage-report.md"),
+            "unresolved_file": str(Path(workdir) / "unresolved-constructs.csv")}
+
+
+def ch14(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 14: observed, declared and inferred lineage. Two weeks of runtime capture (7 to 20 June 2027)
+    reconciled with the parsed graph of Chapter 13, the catalogue's declared edges and a stand-in proposer's
+    inferred edges (separate store, never counted). Deterministic; Worked scenario (haldenkit.observed). Writes
+    lineage-uncertainty-report.md and lineage-edges.csv."""
+    from . import observed as ob
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "lineage-uncertainty-report.md").write_text(ob.uncertainty_markdown())
+    (Path(workdir) / "lineage-edges.csv").write_text(ob.edges_csv())
+    out = ob.run_chapter(graph, names, reg)
+    if inject == "short-window":
+        out["injected"] = {"inject": inject, "effect": ob.inject_short_window()}
+    elif inject == "count-inferred":
+        out["injected"] = {"inject": inject, "effect": ob.inject_count_inferred()}
+    elif inject == "trust-declared":
+        out["injected"] = {"inject": inject, "effect": ob.inject_trust_declared()}
+    return {"observed": out, "report_file": str(Path(workdir) / "lineage-uncertainty-report.md"),
+            "edges_file": str(Path(workdir) / "lineage-edges.csv")}
+
+
+def ch15(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 15: every definition found before any is resolved. Seven definitions of on-time delivery scored on
+    the same June 2027 order lines; definition instances from report SQL, BI models, spreadsheets, the copilot log
+    and contracts; the conflict register ranked by board exposure. Deterministic; Worked scenario
+    (haldenkit.conflicts). Writes conflict-register.md and conflict-register.csv."""
+    from . import conflicts as cf
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "conflict-register.md").write_text(cf.register_markdown())
+    (Path(workdir) / "conflict-register.csv").write_text(cf.register_csv())
+    out = cf.run_chapter(graph, names, reg)
+    if inject == "formula-only":
+        out["injected"] = {"inject": inject, "effect": cf.inject_formula_only()}
+    elif inject == "rank-by-usage":
+        out["injected"] = {"inject": inject, "effect": cf.inject_rank_by_usage()}
+    elif inject == "resolve-by-majority":
+        out["injected"] = {"inject": inject, "effect": cf.inject_resolve_by_majority()}
+    return {"conflicts": out, "register_file": str(Path(workdir) / "conflict-register.md"),
+            "csv_file": str(Path(workdir) / "conflict-register.csv")}
+
+
+def ch16(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 16: the seven definitions re-expressed as time-logic parameters; the semantic model v0.2 (entities,
+    relationships, calendars as data, four served measures, one local, two retired) checked by seven rules; the
+    first conflict-resolution decision record DR-CNF-001. Deterministic; Worked scenario (haldenkit.semantic_model).
+    Writes semantic-model.yml and decision-record-DR-CNF-001.md."""
+    from . import semantic_model as sm
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "semantic-model.yml").write_text(sm.model_yaml())
+    (Path(workdir) / "decision-record-DR-CNF-001.md").write_text(sm.decision_markdown())
+    out = sm.run_chapter(graph, names, reg)
+    if inject == "bare-name":
+        out["injected"] = {"inject": inject, "effect": sm.inject_bare_name()}
+    elif inject == "grain-fanout":
+        out["injected"] = {"inject": inject, "effect": sm.inject_grain_fanout()}
+    elif inject == "calendar-in-code":
+        out["injected"] = {"inject": inject, "effect": sm.inject_calendar_in_code()}
+    return {"semantic_model": out, "model_file": str(Path(workdir) / "semantic-model.yml"),
+            "decision_file": str(Path(workdir) / "decision-record-DR-CNF-001.md")}
+
+
+def ch17(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 17: sensitive data before indexing. The 1,834 governable assets classified on four axes set by
+    different authorities (content, confidentiality, sensitivity, export) plus the metadata's own class; discovery
+    by name, by profile and by a stand-in proposer, every proposal confirmed by its authority; the sensitive-asset
+    register; metadata exposure; the index gate (fail closed) for the data assistant and the copilot.
+    Deterministic; Worked scenario (haldenkit.sensitive). Writes sensitive-asset-register.csv and
+    classification-standard.md."""
+    from . import sensitive as se
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "sensitive-asset-register.csv").write_text(se.register_csv())
+    (Path(workdir) / "classification-standard.md").write_text(se.standard_markdown())
+    out = se.run_chapter(graph, names, reg)
+    if inject == "renamed-id":
+        out["injected"] = {"inject": inject, "effect": se.inject_renamed_identifier()}
+    elif inject == "model-says-clear":
+        out["injected"] = {"inject": inject, "effect": se.inject_model_says_clear()}
+    elif inject == "fail-open":
+        out["injected"] = {"inject": inject, "effect": se.inject_fail_open()}
+    return {"sensitive": out, "register_file": str(Path(workdir) / "sensitive-asset-register.csv"),
+            "standard_file": str(Path(workdir) / "classification-standard.md")}
+
+
+def ch18(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 18: the Data Readiness Register. One row per field per use for the five agents on Carl's list and
+    the data assistant (arc 4), scored on six columns (source, freshness, entitlement, quality, lineage, owner),
+    each by its own rule; the red-field rule pauses any workflow with a red field at the Design gate.
+    Deterministic; Worked scenario (haldenkit.readiness). Writes readiness-register.csv and readiness-rules.md."""
+    from . import readiness as rd
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "readiness-register.csv").write_text(rd.register_csv())
+    (Path(workdir) / "readiness-rules.md").write_text(rd.rules_markdown())
+    out = rd.run_chapter(graph, names, reg)
+    if inject == "table-clock":
+        out["injected"] = {"inject": inject, "effect": rd.inject_table_clock()}
+    elif inject == "average-score":
+        out["injected"] = {"inject": inject, "effect": rd.inject_average_score()}
+    elif inject == "field-only":
+        out["injected"] = {"inject": inject, "effect": rd.inject_field_only()}
+    return {"readiness": out, "register_file": str(Path(workdir) / "readiness-register.csv"),
+            "rules_file": str(Path(workdir) / "readiness-rules.md")}
+
+
+def ch19(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 19: quality dimensions and fitness for use. HAL-DQS-001 (one tolerance per dimension per decision,
+    set by the decision's owner), the Data Readiness Register re-run with the tolerances, the issue-type map, and the
+    supplier chaser's quality contract tested against 300 labelled lines with false positives and false negatives
+    counted. Deterministic; Worked scenario (haldenkit.quality_contract). Writes dqs-HAL-DQS-001.md and
+    quality-contract-HAL-QC-A4-001.yml."""
+    from . import quality_contract as qc
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "dqs-HAL-DQS-001.md").write_text(qc.dqs_markdown())
+    (Path(workdir) / f"quality-contract-{qc.CONTRACT_ID}.yml").write_text(qc.contract_yaml())
+    out = qc.run_chapter(graph, names, reg)
+    if inject == "one-tolerance":
+        out["injected"] = {"inject": inject, "effect": qc.inject_one_tolerance()}
+    elif inject == "unlabelled":
+        out["injected"] = {"inject": inject, "effect": qc.inject_unlabelled()}
+    elif inject == "team-sets":
+        out["injected"] = {"inject": inject, "effect": qc.inject_team_sets()}
+    return {"quality_contract": out, "spec_file": str(Path(workdir) / "dqs-HAL-DQS-001.md"),
+            "contract_file": str(Path(workdir) / f"quality-contract-{qc.CONTRACT_ID}.yml")}
+
+
+def ch20(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 20: profiling and anomaly detection. A clean replica of the supplier chaser's PO feed, one injector per
+    issue type (12), and four detector families (deterministic checks, metric monitors with naive and seasonal
+    baselines, an isolation forest, and rules from the stand-in rule suggester) benchmarked on 96 loads with an issue
+    and 96 clean loads; recall by type and class, precision, false alarms and the deterministic share. Deterministic;
+    Worked scenario (haldenkit.profiling). Writes profiling-benchmark.csv and monitoring-standard-HAL-MON-001.md."""
+    from . import profiling as pf
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "profiling-benchmark.csv").write_text(pf.benchmark_csv())
+    (Path(workdir) / f"monitoring-standard-{pf.STANDARD_ID}.md").write_text(pf.standard_markdown())
+    out = pf.run_chapter(graph, names, reg)
+    if inject == "gate-on-anomaly":
+        out["injected"] = {"inject": inject, "effect": pf.inject_gate_on_anomaly()}
+    elif inject == "learn-from-dirty":
+        out["injected"] = {"inject": inject, "effect": pf.inject_learn_from_dirty()}
+    elif inject == "one-number":
+        out["injected"] = {"inject": inject, "effect": pf.inject_one_number()}
+    return {"profiling": out, "benchmark_file": str(Path(workdir) / "profiling-benchmark.csv"),
+            "standard_file": str(Path(workdir) / f"monitoring-standard-{pf.STANDARD_ID}.md")}
+
+
+def ch21(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 21: quality incidents and remediation. The incident state machine, a seeded stream of monitor alerts
+    over 360 tables with five alert-fatigue controls applied in order and a reader's queue, the P22/P25 conversion
+    default as a reversible repair (137 lines, per-record approval, before-image, independent verification, one
+    rollback), the quality status and the consumer notice, and HAL-INC-001. Deterministic; Worked scenario
+    (haldenkit.incidents). Writes incident-states.csv and incident-standard-HAL-INC-001.md."""
+    from . import incidents as inc
+    paths = fixtures.build(workdir)
+    pipes = HERE / "pipelines" / "inventory"
+    reconcile.run_pipelines(paths.db, pipes)
+    graph, _ = lineage.parse_directory(pipes)
+    names, reg = governance.registry_after_naming()
+    (Path(workdir) / "incident-states.csv").write_text(inc.transitions_csv())
+    (Path(workdir) / f"incident-standard-{inc.STANDARD_ID}.md").write_text(inc.standard_markdown())
+    out = inc.run_chapter(graph, names, reg)
+    if inject == "no-before-image":
+        out["injected"] = {"inject": inject, "effect": inc.inject_no_before_image()}
+    elif inject == "humans-only-notice":
+        out["injected"] = {"inject": inject, "effect": inc.inject_humans_only_notice()}
+    elif inject == "no-ordering":
+        out["injected"] = {"inject": inject, "effect": inc.inject_no_ordering()}
+    return {"incidents": out, "states_file": str(Path(workdir) / "incident-states.csv"),
+            "standard_file": str(Path(workdir) / f"incident-standard-{inc.STANDARD_ID}.md")}
+
+
+def ch22(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 22: data contracts and evolution. The A4 PO-line feed contract in ODCS form, the compatibility matrix of release
+    R-2028-01 against five consumers, change classification and versions, the producer-side candidate check, the change
+    request as a state machine, a seeded replay of 2027's change log under three regimes, Copperfield's CD-02, and
+    HAL-CON-001. Deterministic; Worked scenario (haldenkit.contracts). Writes contract-HAL-CON-A4-001.yml,
+    compatibility-matrix.csv and change-standard-HAL-CON-001.md."""
+    from . import contracts as ct
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / f"contract-{ct.CONTRACT_ID}.yml").write_text(ct.contract_yaml())
+    (Path(workdir) / "compatibility-matrix.csv").write_text(ct.matrix_csv())
+    (Path(workdir) / f"change-standard-{ct.STANDARD_ID}.md").write_text(ct.standard_markdown())
+    out = ct.run_chapter()
+    if inject == "rename-in-place":
+        out["injected"] = {"inject": inject, "effect": ct.inject_rename_in_place()}
+    elif inject == "schema-only":
+        out["injected"] = {"inject": inject, "effect": ct.inject_schema_only()}
+    elif inject == "no-overlap":
+        out["injected"] = {"inject": inject, "effect": ct.inject_no_overlap()}
+    return {"contracts": out, "contract_file": str(Path(workdir) / f"contract-{ct.CONTRACT_ID}.yml"),
+            "matrix_file": str(Path(workdir) / "compatibility-matrix.csv"),
+            "standard_file": str(Path(workdir) / f"change-standard-{ct.STANDARD_ID}.md")}
+
+
+def ch23(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 23: freshness, temporal meaning and the ERP upgrade. A 28-day seeded stream of goods receipts at 26 plants after
+    go-live, five freshness regimes against the scenario's truth, freshness as a field and four request policies, the month-end
+    cut-off by event and load time, a bitemporal store for confirmed_date, a temporal lineage view, nightly change detection,
+    Copperfield's certificate as known and as restated, and HAL-TMP-001. Deterministic; Worked scenario (haldenkit.freshness).
+    Writes clocks.csv, temporal-edges.csv and temporal-standard-HAL-TMP-001.md."""
+    from . import freshness as fr
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "clocks.csv").write_text(fr.clocks_csv())
+    (Path(workdir) / "temporal-edges.csv").write_text(fr.edges_csv())
+    (Path(workdir) / f"temporal-standard-{fr.STANDARD_ID}.md").write_text(fr.standard_markdown())
+    out = fr.run_chapter()
+    if inject == "table-max":
+        out["injected"] = {"inject": inject, "effect": fr.inject_table_max()}
+    elif inject == "load-time-as-event-time":
+        out["injected"] = {"inject": inject, "effect": fr.inject_load_time_as_event_time()}
+    elif inject == "caveat-only":
+        out["injected"] = {"inject": inject, "effect": fr.inject_caveat_only()}
+    return {"freshness": out, "clocks_file": str(Path(workdir) / "clocks.csv"), "edges_file": str(Path(workdir) / "temporal-edges.csv"),
+            "standard_file": str(Path(workdir) / f"temporal-standard-{fr.STANDARD_ID}.md")}
+
+
+def ch24(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 24: the five gates and the accountable executive's pack. The pack each gate requires, a gate decision as a function of
+    the evidence, a chained gate register, Halden's 2027 decisions classified by gate, the first formal session of 30 March 2028
+    (12 decisions), 300 seeded packs with known defects against the evaluator and three broken ones, Copperfield's one page, and
+    HAL-GATE-001. Deterministic; Worked scenario (haldenkit.gates). Writes gate-register.csv, gate-standard-HAL-GATE-001.md and
+    copperfield-gate-page.md."""
+    from . import gates as gt
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "gate-register.csv").write_text(gt.register_csv())
+    (Path(workdir) / f"gate-standard-{gt.STANDARD_ID}.md").write_text(gt.standard_markdown())
+    (Path(workdir) / "copperfield-gate-page.md").write_text(gt.copperfield_markdown())
+    out = gt.run_chapter()
+    if inject == "expired-standard":
+        out["injected"] = {"inject": inject, "effect": gt.inject_expired_standard()}
+    elif inject == "mean-score":
+        out["injected"] = {"inject": inject, "effect": gt.inject_mean_score()}
+    elif inject == "no-reconstructor":
+        out["injected"] = {"inject": inject, "effect": gt.inject_no_reconstructor()}
+    return {"gates": out, "register_file": str(Path(workdir) / "gate-register.csv"),
+            "standard_file": str(Path(workdir) / f"gate-standard-{gt.STANDARD_ID}.md"),
+            "copperfield_file": str(Path(workdir) / "copperfield-gate-page.md")}
+
+
+def ch25(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 25: the harvester. Its Intent and Design packs through gates.evaluate (register entries 13 to 15), the trial batch
+    (tables read by A1, A3 and A5), the stand-in drafter and the checks before a steward sees anything, the review-queue fixture,
+    proposed edges to BI models and spreadsheets decided on code or trace only, Copperfield's lot register, and three failure
+    injections. Deterministic; Worked scenario (haldenkit.harvester). Writes review-queue.csv and harvester-design.md."""
+    from . import harvester as hv
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "review-queue.csv").write_text(hv.review_queue_csv())
+    (Path(workdir) / "harvester-design.md").write_text(hv.design_markdown())
+    out = hv.run_chapter()
+    if inject == "restate-name":
+        out["injected"] = {"inject": inject, "effect": hv.inject_restate_name()}
+    elif inject == "publish-on-similarity":
+        out["injected"] = {"inject": inject, "effect": hv.inject_publish_on_similarity()}
+    elif inject == "name-match-edge":
+        out["injected"] = {"inject": inject, "effect": hv.inject_name_match_edge()}
+    return {"harvester": out, "queue_file": str(Path(workdir) / "review-queue.csv"), "design_file": str(Path(workdir) / "harvester-design.md")}
+
+
+def ch26(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 26: how much of this is AI? Every step of the four arcs classified as lookup, rule, retrieval, extraction or
+    judgement; the deterministic share; each arc's items routed (deterministic, retrieval plus template, model with review,
+    refused); the cost of an item by route in minutes and model calls; the kill switch; Copperfield's cut; three failure
+    injections. Deterministic; Worked scenario (haldenkit.share). Writes step-classification.csv and share-summary.md."""
+    from . import share as sh
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "step-classification.csv").write_text(sh.classification_csv())
+    (Path(workdir) / "share-summary.md").write_text(sh.summary_markdown())
+    out = sh.run_chapter()
+    if inject == "count-the-stand-in":
+        out["injected"] = {"inject": inject, "effect": sh.inject_count_the_stand_in()}
+    elif inject == "retrieval-as-rule":
+        out["injected"] = {"inject": inject, "effect": sh.inject_retrieval_as_rule()}
+    elif inject == "blunt-switch":
+        out["injected"] = {"inject": inject, "effect": sh.inject_blunt_switch()}
+    return {"share": out, "classification_file": str(Path(workdir) / "step-classification.csv"),
+            "summary_file": str(Path(workdir) / "share-summary.md")}
+
+
+def ch27(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 27: confidence, calibration and fail-closed action. 1,200 scored edge proposals in three classes against the steward's
+    decision on evidence; reliability bins and ECE; the overstatement above 0.85; routing bands derived from the curve; selective
+    abstention; the fail-closed rule on missing, stale, out-of-range and unmeasured-class scores; the drift trigger; Copperfield;
+    three failure injections. Deterministic; Worked scenario (haldenkit.calibration). Writes calibration-report.md and routing-bands.csv."""
+    from . import calibration as cal
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "calibration-report.md").write_text(cal.report_markdown())
+    (Path(workdir) / "routing-bands.csv").write_text(cal.routing_csv())
+    out = cal.run_chapter()
+    if inject == "trust-the-score":
+        out["injected"] = {"inject": inject, "effect": cal.inject_trust_the_score()}
+    elif inject == "one-curve-for-all-classes":
+        out["injected"] = {"inject": inject, "effect": cal.inject_one_curve_for_all()}
+    elif inject == "fail-open-on-missing":
+        out["injected"] = {"inject": inject, "effect": cal.inject_fail_open_on_missing()}
+    return {"calibration": out, "report_file": str(Path(workdir) / "calibration-report.md"),
+            "bands_file": str(Path(workdir) / "routing-bands.csv")}
+
+
+def ch28(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 28: the evaluation pyramid. A stratified golden set (six strata, sizes from the Wilson interval), the case register, an
+    adversarial set and a regression suite, the deterministic unit checks, two stewards and a model grader measured against the experts
+    (percent agreement, Cohen's kappa, false-pass rate, trust by stratum), twelve releases through the five release rules EV1 to EV5
+    beside an average-score gate, monitoring (Chapter 27's drift check reused), Copperfield's 40 cases, three failure injections.
+    Deterministic; Worked scenario (haldenkit.evals). Writes evaluation-report.md and releases.csv."""
+    from . import evals as ev
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "evaluation-report.md").write_text(ev.report_markdown())
+    (Path(workdir) / "releases.csv").write_text(ev.releases_csv())
+    out = ev.run_chapter()
+    if inject == "average-score-gate":
+        out["injected"] = {"inject": inject, "effect": ev.inject_average_score_gate()}
+    elif inject == "grader-grades-itself":
+        out["injected"] = {"inject": inject, "effect": ev.inject_grader_grades_itself()}
+    elif inject == "golden-set-from-the-prompt-examples":
+        out["injected"] = {"inject": inject, "effect": ev.inject_golden_from_prompt_examples()}
+    return {"evals": out, "report_file": str(Path(workdir) / "evaluation-report.md"), "releases_file": str(Path(workdir) / "releases.csv")}
+
+
+def ch29(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 29: leaving shadow mode. The exit-criteria table, twelve weeks of the shadow log (17 July to 6 October 2028), the count checks,
+    the component comparison across three ERP upgrades, the week-four catch, the Production gate refused (entries 16 to 18), Copperfield's four
+    weeks, three failure injections. Deterministic; Worked scenario (haldenkit.shadow). Writes shadow-report.md and shadow-log.csv."""
+    from . import shadow as sh
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "shadow-report.md").write_text(sh.report_markdown())
+    (Path(workdir) / "shadow-log.csv").write_text(sh.log_csv())
+    out = sh.run_chapter()
+    if inject == "criteria-after-week-six":
+        out["injected"] = {"inject": inject, "effect": sh.inject_criteria_after_week_six()}
+    elif inject == "count-with-no-baseline":
+        out["injected"] = {"inject": inject, "effect": sh.inject_count_with_no_baseline()}
+    elif inject == "no-reviewer-limit":
+        out["injected"] = {"inject": inject, "effect": sh.inject_no_reviewer_limit()}
+    return {"shadow": out, "report_file": str(Path(workdir) / "shadow-report.md"), "log_file": str(Path(workdir) / "shadow-log.csv")}
+
+
+def ch30(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 30: the steward review queue. Acceptance by position (200 steward-days of 120 items), the test of Chapter 29's 0.45 assumption,
+    exposure ordering, the replay of the twelve shadow weeks at 60 a steward a day, the fatigue monitor, the decision record, Copperfield's
+    ten a day, three failure injections. Deterministic; Worked scenario (haldenkit.review_queue). Writes queue-report.md and queue-log.csv."""
+    from . import review_queue as rq
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "queue-report.md").write_text(rq.report_markdown())
+    (Path(workdir) / "queue-log.csv").write_text(rq.log_csv())
+    out = rq.run_chapter()
+    inj = {"queue-sorted-by-age": rq.inject_queue_sorted_by_age, "record-without-evidence": rq.inject_record_without_evidence,
+           "limit-raised-at-quarter-end": rq.inject_limit_raised_at_quarter_end}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"queue": out, "report_file": str(Path(workdir) / "queue-report.md"), "log_file": str(Path(workdir) / "queue-log.csv")}
+
+
+def ch31(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 31: the semantic layer for twenty concepts. Resolution timeline, the interface and its refusals, the thesaurus test,
+    the leak, board-pack coverage, the definition-change record, Copperfield, three failure injections. Deterministic; Worked scenario
+    (haldenkit.semantic_layer). Writes semantic-report.md and semantic-log.csv."""
+    from . import semantic_layer as sl
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "semantic-report.md").write_text(sl.report_markdown())
+    (Path(workdir) / "semantic-log.csv").write_text(sl.log_csv())
+    out = sl.run_chapter()
+    inj = {"direct-queries-open": sl.inject_direct_queries_open, "thesaurus-as-definition": sl.inject_thesaurus_as_definition,
+           "fail-open-on-missing": sl.inject_fail_open_on_missing}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"layer": out, "report_file": str(Path(workdir) / "semantic-report.md"), "log_file": str(Path(workdir) / "semantic-log.csv")}
+
+
+def ch32(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 32: entitlement by schema, classification and purpose. Permission matrix, cross-role leakage test (four arms), small-cell
+    rule and differencing, service identity, routes, the two decisions in order, Copperfield, three failure injections. Deterministic;
+    Worked scenario (haldenkit.entitlement). Writes entitlement-report.md and entitlement-log.csv."""
+    from . import entitlement as en
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "entitlement-report.md").write_text(en.report_markdown())
+    (Path(workdir) / "entitlement-log.csv").write_text(en.log_csv())
+    out = en.run_chapter()
+    inj = {"service-identity-reads-all": en.inject_service_identity_reads_all, "threshold-only": en.inject_threshold_only,
+           "unclassified-default-open": en.inject_unclassified_default_open}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"entitlement": out, "report_file": str(Path(workdir) / "entitlement-report.md"), "log_file": str(Path(workdir) / "entitlement-log.csv")}
+
+
+def ch33(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 33: governed retrieval and context. Ten thousand evidence items in eight authority tiers, 900 questions through three
+    arms (naive top-k, filtered after retrieval, the context contract), the poisoned-document test (60 plants, four defences), the
+    index's access list against revocations, Copperfield, three failure injections. Deterministic; Worked scenario
+    (haldenkit.context). Writes context-report.md and context-log.csv."""
+    from . import context as cx
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "context-report.md").write_text(cx.report_markdown())
+    (Path(workdir) / "context-log.csv").write_text(cx.log_csv())
+    out = cx.run_chapter()
+    inj = {"filter-after-retrieval": cx.inject_filter_after_retrieval, "authority-from-text": cx.inject_authority_from_text,
+           "no-version-check": cx.inject_no_version_check}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"context": out, "report_file": str(Path(workdir) / "context-report.md"), "log_file": str(Path(workdir) / "context-log.csv")}
+
+
+def ch34(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 34: copilots on governed data. A seeded warehouse built twice (a two-database test suite), 300 questions an owner would
+    recognise, three designs (direct text-to-SQL, the same generator with governed context, a semantic request through the layer),
+    execution against an independent oracle, the blocked-question matrix, exact match against execution, hostile questions,
+    Copperfield, three failure injections. Deterministic; Worked scenario (haldenkit.nl2sql_eval). Writes nl2sql-report.md and
+    nl2sql-log.csv."""
+    from . import nl2sql_eval as nq
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "nl2sql-report.md").write_text(nq.report_markdown())
+    (Path(workdir) / "nl2sql-log.csv").write_text(nq.log_csv())
+    out = nq.run_chapter()
+    inj = {"fallback-to-direct": nq.inject_fallback_to_direct, "no-preaggregation": nq.inject_no_preaggregation, "one-database": nq.inject_one_database}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"nl2sql": out, "report_file": str(Path(workdir) / "nl2sql-report.md"), "log_file": str(Path(workdir) / "nl2sql-log.csv")}
+
+
+def ch35(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 35: autopsy of the override that slipped into the layer. Two values of on-time delivery from one layer, the semantic
+    diff, the single-definition test, the exception register, the window of served answers, Copperfield, three failure injections.
+    Deterministic; Worked scenario (haldenkit.autopsy_layer). Writes autopsy-report.md and autopsy-log.csv."""
+    from . import autopsy_layer as al
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "autopsy-report.md").write_text(al.report_markdown())
+    (Path(workdir) / "autopsy-log.csv").write_text(al.log_csv())
+    out = al.run_chapter()
+    inj = {"classify-by-record": al.inject_classify_by_record, "bypass-for-sync": al.inject_bypass_for_sync,
+           "exception-without-expiry": al.inject_exception_without_expiry}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"autopsy": out, "report_file": str(Path(workdir) / "autopsy-report.md"), "log_file": str(Path(workdir) / "autopsy-log.csv")}
+
+
+def ch36(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 36: a quality agent with stewards in the loop. Profile, rules confirmed by the owner and steward, detection,
+    proposals as typed actions with evidence, approval per record, write-back through the ERP's change interface as the
+    approver, outcome check, Copperfield, three failure injections. Deterministic; Worked scenario (haldenkit.quality_agent).
+    Writes quality-agent-report.md and quality-agent-log.csv."""
+    from . import quality_agent as qa
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "quality-agent-report.md").write_text(qa.report_markdown())
+    (Path(workdir) / "quality-agent-log.csv").write_text(qa.log_csv())
+    out = qa.run_chapter()
+    inj = {"bulk-approve": qa.inject_bulk_approve, "service-credential-signs": qa.inject_service_credential_signs,
+           "rules-unreviewed": qa.inject_rules_unreviewed}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"quality_agent": out, "report_file": str(Path(workdir) / "quality-agent-report.md"), "log_file": str(Path(workdir) / "quality-agent-log.csv")}
+
+
+def ch37(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 37: supplier master data across forty ERP instances. The unowned golden table, the stand-in matcher's precision
+    and recall at thresholds, the cost of false merges against missed matches, the disagreement evaluation set, survivorship
+    rules with an owner per attribute, the cross-reference, per-pair review, Copperfield, three failure injections.
+    Deterministic; Worked scenario (haldenkit.entity). Writes entity-report.md and entity-log.csv."""
+    from . import entity as en
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "entity-report.md").write_text(en.report_markdown())
+    (Path(workdir) / "entity-log.csv").write_text(en.log_csv())
+    out = en.run_chapter()
+    inj = {"bulk-merge": en.inject_bulk_merge, "bank-by-recency": en.inject_bank_by_recency, "overwrite-local": en.inject_overwrite_local}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"entity": out, "report_file": str(Path(workdir) / "entity-report.md"), "log_file": str(Path(workdir) / "entity-log.csv")}
+
+
+def ch38(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 38: autopsy of 340 supplier links approved in six minutes from a list view. Reconstruction from the action log,
+    the misrouted payments, reversal through the write-back trail, the markings drill on derived data, a second approver
+    above a value threshold, the pace rule, Copperfield, three failure injections. Deterministic; Worked scenario
+    (haldenkit.autopsy_merge). Writes autopsy-merge-report.md and autopsy-merge-log.csv."""
+    from . import autopsy_merge as am
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "autopsy-merge-report.md").write_text(am.report_markdown())
+    (Path(workdir) / "autopsy-merge-log.csv").write_text(am.log_csv())
+    out = am.run_chapter()
+    inj = {"page-approve": am.inject_page_approve, "vendor-merge-side-effect": am.inject_vendor_merge_side_effect,
+           "survivor-markings": am.inject_survivor_markings}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"autopsy_merge": out, "report_file": str(Path(workdir) / "autopsy-merge-report.md"), "log_file": str(Path(workdir) / "autopsy-merge-log.csv")}
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="halden-kit")
+    p.add_argument("chapter", choices=["ch01", "ch02", "ch03", "ch04", "ch05", "ch06", "ch07", "ch08", "ch09", "ch10", "ch11", "ch12", "ch13", "ch14", "ch15", "ch16", "ch17", "ch18", "ch19", "ch20", "ch21", "ch22", "ch23", "ch24", "ch25", "ch26", "ch27", "ch28", "ch29", "ch30", "ch31", "ch32", "ch33", "ch34", "ch35", "ch36", "ch37", "ch38"])
+    p.add_argument("--workdir", default="data", type=Path)
+    p.add_argument("--inject-consignment", metavar="PLANT", default=None,
+                   help="Chapter 1 failure injection: mark PLANT's consignment by storage location CNSG")
+    p.add_argument("--inject-owner-contradiction", action="store_true",
+                   help="Chapter 8 failure injection: two notes disagree on who owns fct_ship_line")
+    p.add_argument("--inject", choices=["team-decider", "paused-clock", "recrawl", "expired-licence", "vendor-bump",
+                                        "ossie-migration", "team-owner", "quarter-end", "manager-observer",
+                                        "single-dialect", "no-schema", "guess-dynamic",
+                                        "short-window", "count-inferred", "trust-declared",
+                                        "formula-only", "rank-by-usage", "resolve-by-majority",
+                                        "bare-name", "grain-fanout", "calendar-in-code",
+                                        "renamed-id", "model-says-clear", "fail-open",
+                                        "table-clock", "average-score", "field-only",
+                                        "one-tolerance", "unlabelled", "team-sets",
+                                        "gate-on-anomaly", "learn-from-dirty", "one-number",
+                                        "no-before-image", "humans-only-notice", "no-ordering",
+                                        "rename-in-place", "schema-only", "no-overlap",
+                                        "table-max", "load-time-as-event-time", "caveat-only",
+                                        "expired-standard", "mean-score", "no-reconstructor",
+                                        "restate-name", "publish-on-similarity", "name-match-edge", "count-the-stand-in", "retrieval-as-rule", "blunt-switch",
+                                        "trust-the-score", "one-curve-for-all-classes", "fail-open-on-missing",
+                                        "average-score-gate", "grader-grades-itself", "golden-set-from-the-prompt-examples", "criteria-after-week-six", "count-with-no-baseline", "no-reviewer-limit", "queue-sorted-by-age", "record-without-evidence", "limit-raised-at-quarter-end", "direct-queries-open", "thesaurus-as-definition", "fail-open-on-missing", "service-identity-reads-all", "threshold-only", "unclassified-default-open", "filter-after-retrieval", "authority-from-text", "no-version-check", "fallback-to-direct", "no-preaggregation", "one-database", "classify-by-record", "bypass-for-sync", "exception-without-expiry", "bulk-approve", "service-credential-signs", "rules-unreviewed", "bulk-merge", "bank-by-recency", "overwrite-local", "page-approve", "vendor-merge-side-effect", "survivor-markings"], default=None,
+                   help="Chapter 9 (team-decider, paused-clock), Chapter 10 (recrawl, expired-licence) or Chapter 11 "
+                        "(vendor-bump, ossie-migration, team-owner) or Chapter 12 (quarter-end, manager-observer) or Chapter 13 (single-dialect, no-schema, guess-dynamic) or Chapter 14 (short-window, count-inferred, trust-declared) or Chapter 15 (formula-only, rank-by-usage, resolve-by-majority) or Chapter 16 (bare-name, grain-fanout, calendar-in-code) or Chapter 17 (renamed-id, model-says-clear, fail-open) or Chapter 18 (table-clock, average-score, field-only) or Chapter 19 (one-tolerance, unlabelled, team-sets) or Chapter 20 (gate-on-anomaly, learn-from-dirty, one-number) or Chapter 21 (no-before-image, humans-only-notice, no-ordering) or Chapter 22 (rename-in-place, schema-only, no-overlap) or Chapter 23 (table-max, load-time-as-event-time, caveat-only) or Chapter 24 (expired-standard, mean-score, no-reconstructor) or Chapter 25 (restate-name, publish-on-similarity, name-match-edge) or Chapter 26 (count-the-stand-in, retrieval-as-rule, blunt-switch) or Chapter 27 (trust-the-score, one-curve-for-all-classes, fail-open-on-missing) or Chapter 28 (average-score-gate, grader-grades-itself, golden-set-from-the-prompt-examples) or Chapter 29 (criteria-after-week-six, count-with-no-baseline, no-reviewer-limit) or Chapter 30 (queue-sorted-by-age, record-without-evidence, limit-raised-at-quarter-end) "
+                        "failure injection")
+    a = p.parse_args(argv)
+    if a.chapter == "ch31":
+        print(json.dumps(ch31(a.workdir, a.inject), indent=2, default=str))
+    if a.chapter == "ch32":
+        print(json.dumps(ch32(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch33":
+        print(json.dumps(ch33(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch34":
+        print(json.dumps(ch34(a.workdir, a.inject), indent=2, default=str))
+    if a.chapter == "ch35":
+        print(json.dumps(ch35(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch36":
+        print(json.dumps(ch36(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch37":
+        print(json.dumps(ch37(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch38":
+        print(json.dumps(ch38(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch30":
+        print(json.dumps(ch30(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch29":
+        print(json.dumps(ch29(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch28":
+        print(json.dumps(ch28(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch27":
+        print(json.dumps(ch27(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch26":
+        print(json.dumps(ch26(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch25":
+        print(json.dumps(ch25(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch24":
+        print(json.dumps(ch24(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch23":
+        print(json.dumps(ch23(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch22":
+        print(json.dumps(ch22(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch21":
+        print(json.dumps(ch21(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch20":
+        print(json.dumps(ch20(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch18":
+        print(json.dumps(ch18(a.workdir, a.inject), indent=2, default=str))
+    if a.chapter == "ch19":
+        print(json.dumps(ch19(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch17":
+        print(json.dumps(ch17(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch16":
+        print(json.dumps(ch16(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch15":
+        print(json.dumps(ch15(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch14":
+        print(json.dumps(ch14(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch13":
+        print(json.dumps(ch13(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch12":
+        print(json.dumps(ch12(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch11":
+        print(json.dumps(ch11(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch10":
+        print(json.dumps(ch10(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch09":
+        print(json.dumps(ch09(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch08":
+        print(json.dumps(ch08(a.workdir, a.inject_owner_contradiction), indent=2, default=str))
+        return
+    if a.chapter == "ch07":
+        print(json.dumps(ch07(a.workdir), indent=2, default=str))
+        return
+    if a.chapter == "ch06":
+        print(json.dumps(ch06(a.workdir), indent=2, default=str))
+        return
+    if a.chapter == "ch05":
+        print(json.dumps(ch05(a.workdir), indent=2, default=str))
+        return
+    if a.chapter == "ch04":
+        print(json.dumps(ch04(a.workdir), indent=2, default=str))
+        return
+    if a.chapter == "ch03":
+        print(json.dumps(ch03(a.workdir), indent=2, default=str))
+        return
+    if a.chapter == "ch02":
+        print(json.dumps(ch02(a.workdir), indent=2, default=str))
+        return
+    print(json.dumps(ch01(a.workdir, a.inject_consignment), indent=2, default=str))
+
+
+if __name__ == "__main__":
+    main()
