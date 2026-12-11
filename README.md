@@ -94,6 +94,7 @@ make ch01
 | 45 | `python -m haldenkit ch45 --workdir data` | `haldenkit.plane_schemas` | `--inject view-drift`, `--inject retry-without-idempotency`, `--inject breaking-event-change` |
 | 46 | `python -m haldenkit ch46 --workdir data` | `haldenkit.surface_brain` | `--inject header-trust-old-version`, `--inject sponsor-leaves`, `--inject server-wide-kill` |
 | 47 | `python -m haldenkit ch47 --workdir data` | `haldenkit.vendor_eval` | `--inject pointer-not-error`, `--inject token-passthrough`, `--inject silent-model-swap` |
+| 48 | `python -m haldenkit ch48 --workdir data` | `haldenkit.acceptance` | `--inject done-without-never-list-test`, `--inject demo-as-acceptance`, `--inject skill-bump-without-baseline` |
 
 `make ch27` through `make ch41` are also defined, and are equivalent to the `python -m haldenkit` commands above. The SQL under `pipelines/inventory/` is the Chapter 1 finance pipeline the reconciliation lab runs.
 
