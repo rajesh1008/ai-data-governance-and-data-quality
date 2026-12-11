@@ -1075,9 +1075,27 @@ def ch53(workdir: Path, inject: str | None = None) -> dict:
     return {"skills_map": out, "report_file": str(Path(workdir) / "skills-report.md"), "log_file": str(Path(workdir) / "skills-log.csv")}
 
 
+def ch54(workdir: Path, inject: str | None = None) -> dict:
+    """Chapter 54: change without theatre. A year of Halden's logs (52 weeks of 2032, seven teams, 288 people enabled) read
+    for adoption: tried, weekly and regular users, calls and override rate by team and quarter, the four announcements against
+    the four changes, the old sentiment line, the resistance log classified by cause (with three practitioner
+    objections as adoption cases), tutorials, the steward queue and skill files, Copperfield's second reader in use, and three
+    failure injections. Deterministic; Worked scenario (haldenkit.adoption). Writes adoption-report.md and adoption-log.csv."""
+    from . import adoption as ad54
+    Path(workdir).mkdir(parents=True, exist_ok=True)
+    (Path(workdir) / "adoption-report.md").write_text(ad54.report_markdown())
+    (Path(workdir) / "adoption-log.csv").write_text(ad54.log_csv(script=(inject == "script-user")))
+    out = ad54.run_chapter()
+    inj = {"script-user": ad54.inject_script_user, "tried-as-adopted": ad54.inject_tried_as_adopted,
+           "resistance-as-training": ad54.inject_resistance_as_training}
+    if inject in inj:
+        out["injected"] = {"inject": inject, "effect": inj[inject]()}
+    return {"adoption": out, "report_file": str(Path(workdir) / "adoption-report.md"), "log_file": str(Path(workdir) / "adoption-log.csv")}
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="halden-kit")
-    p.add_argument("chapter", choices=["ch01", "ch02", "ch03", "ch04", "ch05", "ch06", "ch07", "ch08", "ch09", "ch10", "ch11", "ch12", "ch13", "ch14", "ch15", "ch16", "ch17", "ch18", "ch19", "ch20", "ch21", "ch22", "ch23", "ch24", "ch25", "ch26", "ch27", "ch28", "ch29", "ch30", "ch31", "ch32", "ch33", "ch34", "ch35", "ch36", "ch37", "ch38", "ch39", "ch40", "ch41", "ch42", "ch43", "ch44", "ch45", "ch46", "ch47", "ch48", "ch49", "ch50", "ch51", "ch52", "ch53"])
+    p.add_argument("chapter", choices=["ch01", "ch02", "ch03", "ch04", "ch05", "ch06", "ch07", "ch08", "ch09", "ch10", "ch11", "ch12", "ch13", "ch14", "ch15", "ch16", "ch17", "ch18", "ch19", "ch20", "ch21", "ch22", "ch23", "ch24", "ch25", "ch26", "ch27", "ch28", "ch29", "ch30", "ch31", "ch32", "ch33", "ch34", "ch35", "ch36", "ch37", "ch38", "ch39", "ch40", "ch41", "ch42", "ch43", "ch44", "ch45", "ch46", "ch47", "ch48", "ch49", "ch50", "ch51", "ch52", "ch53", "ch54"])
     p.add_argument("--workdir", default="data", type=Path)
     p.add_argument("--inject-consignment", metavar="PLANT", default=None,
                    help="Chapter 1 failure injection: mark PLANT's consignment by storage location CNSG")
@@ -1099,7 +1117,7 @@ def main(argv: list[str] | None = None) -> None:
                                         "expired-standard", "mean-score", "no-reconstructor",
                                         "restate-name", "publish-on-similarity", "name-match-edge", "count-the-stand-in", "retrieval-as-rule", "blunt-switch",
                                         "trust-the-score", "one-curve-for-all-classes", "fail-open-on-missing",
-                                        "average-score-gate", "grader-grades-itself", "golden-set-from-the-prompt-examples", "criteria-after-week-six", "count-with-no-baseline", "no-reviewer-limit", "queue-sorted-by-age", "record-without-evidence", "limit-raised-at-quarter-end", "direct-queries-open", "thesaurus-as-definition", "fail-open-on-missing", "service-identity-reads-all", "threshold-only", "unclassified-default-open", "filter-after-retrieval", "authority-from-text", "no-version-check", "fallback-to-direct", "no-preaggregation", "one-database", "classify-by-record", "bypass-for-sync", "exception-without-expiry", "bulk-approve", "service-credential-signs", "rules-unreviewed", "bulk-merge", "bank-by-recency", "overwrite-local", "page-approve", "vendor-merge-side-effect", "survivor-markings", "description-unpinned", "memory-without-provenance", "freshness-without-definition", "hide-as-permission", "label-from-text", "generated-as-evidence", "delete-ignores-hold", "embedding-as-anonymous", "restore-without-ledger", "evidence-by-assertion", "pre-omnibus-dates", "headquarters-only", "approval-rate-as-oversight", "synthetic-population", "summary-first", "tests-by-agent", "fail-open-on-timeout", "remove-on-request", "view-drift", "retry-without-idempotency", "breaking-event-change", "header-trust-old-version", "sponsor-leaves", "server-wide-kill", "pointer-not-error", "token-passthrough", "silent-model-swap", "done-without-never-list-test", "demo-as-acceptance", "skill-bump-without-baseline", "feature-code-in-vendor-repository", "duty-not-in-runbook", "one-name-three-items", "analogue-in-headline", "bakeoff-on-vendor-data", "account-cap-only", "no-entitlement-source", "one-person-runs-and-decides", "golden-set-of-twenty", "bank-rulebook-copied", "role-equals-job-title", "one-retention-clock", "title-assigns-duty", "key-person-leaves", "keywords-instead-of-case"], default=None,
+                                        "average-score-gate", "grader-grades-itself", "golden-set-from-the-prompt-examples", "criteria-after-week-six", "count-with-no-baseline", "no-reviewer-limit", "queue-sorted-by-age", "record-without-evidence", "limit-raised-at-quarter-end", "direct-queries-open", "thesaurus-as-definition", "fail-open-on-missing", "service-identity-reads-all", "threshold-only", "unclassified-default-open", "filter-after-retrieval", "authority-from-text", "no-version-check", "fallback-to-direct", "no-preaggregation", "one-database", "classify-by-record", "bypass-for-sync", "exception-without-expiry", "bulk-approve", "service-credential-signs", "rules-unreviewed", "bulk-merge", "bank-by-recency", "overwrite-local", "page-approve", "vendor-merge-side-effect", "survivor-markings", "description-unpinned", "memory-without-provenance", "freshness-without-definition", "hide-as-permission", "label-from-text", "generated-as-evidence", "delete-ignores-hold", "embedding-as-anonymous", "restore-without-ledger", "evidence-by-assertion", "pre-omnibus-dates", "headquarters-only", "approval-rate-as-oversight", "synthetic-population", "summary-first", "tests-by-agent", "fail-open-on-timeout", "remove-on-request", "view-drift", "retry-without-idempotency", "breaking-event-change", "header-trust-old-version", "sponsor-leaves", "server-wide-kill", "pointer-not-error", "token-passthrough", "silent-model-swap", "done-without-never-list-test", "demo-as-acceptance", "skill-bump-without-baseline", "feature-code-in-vendor-repository", "duty-not-in-runbook", "one-name-three-items", "analogue-in-headline", "bakeoff-on-vendor-data", "account-cap-only", "no-entitlement-source", "one-person-runs-and-decides", "golden-set-of-twenty", "bank-rulebook-copied", "role-equals-job-title", "one-retention-clock", "title-assigns-duty", "key-person-leaves", "keywords-instead-of-case", "script-user", "tried-as-adopted", "resistance-as-training"], default=None,
                    help="Chapter 9 (team-decider, paused-clock), Chapter 10 (recrawl, expired-licence) or Chapter 11 "
                         "(vendor-bump, ossie-migration, team-owner) or Chapter 12 (quarter-end, manager-observer) or Chapter 13 (single-dialect, no-schema, guess-dynamic) or Chapter 14 (short-window, count-inferred, trust-declared) or Chapter 15 (formula-only, rank-by-usage, resolve-by-majority) or Chapter 16 (bare-name, grain-fanout, calendar-in-code) or Chapter 17 (renamed-id, model-says-clear, fail-open) or Chapter 18 (table-clock, average-score, field-only) or Chapter 19 (one-tolerance, unlabelled, team-sets) or Chapter 20 (gate-on-anomaly, learn-from-dirty, one-number) or Chapter 21 (no-before-image, humans-only-notice, no-ordering) or Chapter 22 (rename-in-place, schema-only, no-overlap) or Chapter 23 (table-max, load-time-as-event-time, caveat-only) or Chapter 24 (expired-standard, mean-score, no-reconstructor) or Chapter 25 (restate-name, publish-on-similarity, name-match-edge) or Chapter 26 (count-the-stand-in, retrieval-as-rule, blunt-switch) or Chapter 27 (trust-the-score, one-curve-for-all-classes, fail-open-on-missing) or Chapter 28 (average-score-gate, grader-grades-itself, golden-set-from-the-prompt-examples) or Chapter 29 (criteria-after-week-six, count-with-no-baseline, no-reviewer-limit) or Chapter 30 (queue-sorted-by-age, record-without-evidence, limit-raised-at-quarter-end) "
                         "failure injection")
@@ -1137,6 +1155,9 @@ def main(argv: list[str] | None = None) -> None:
         return
     if a.chapter == "ch53":
         print(json.dumps(ch53(a.workdir, a.inject), indent=2, default=str))
+        return
+    if a.chapter == "ch54":
+        print(json.dumps(ch54(a.workdir, a.inject), indent=2, default=str))
         return
     if a.chapter == "ch49":
         print(json.dumps(ch49(a.workdir, a.inject), indent=2, default=str))
