@@ -98,6 +98,7 @@ make ch01
 | 49 | `python -m haldenkit ch49 --workdir data` | `haldenkit.handover` | `--inject feature-code-in-vendor-repository`, `--inject duty-not-in-runbook`, `--inject one-name-three-items` |
 | 50 | `python -m haldenkit ch50 --workdir data` | `haldenkit.costing` | `--inject analogue-in-headline`, `--inject bakeoff-on-vendor-data`, `--inject account-cap-only` |
 | 51 | `python -m haldenkit ch51 --workdir data` | `haldenkit.copperfield` | `--inject no-entitlement-source`, `--inject one-person-runs-and-decides`, `--inject golden-set-of-twenty` |
+| 52 | `python -m haldenkit ch52 --workdir data` | `haldenkit.sector_cards` | `--inject bank-rulebook-copied`, `--inject role-equals-job-title`, `--inject one-retention-clock` |
 
 `make ch27` through `make ch41` are also defined, and are equivalent to the `python -m haldenkit` commands above. The SQL under `pipelines/inventory/` is the Chapter 1 finance pipeline the reconciliation lab runs.
 
