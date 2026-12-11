@@ -651,7 +651,15 @@ def timeline() -> list:
 NARRATIVE = {
     "census_working_days": 15,               # Mon 4 to Fri 22 Oct 2032
     "people_asked_by_name": 11,
-    "panel_minutes": 90,
+    "case_minutes_per_candidate": 40,        # each candidate gets the 480 lines and forty minutes
+    "interview_minutes_per_candidate": 20,   # then twenty minutes of questions
+    "good_candidate_reaches_gap_minutes": 20,
+    "candidate_c_reproduced_figures_minutes": 15,
+    "offer_accepted": "2032-11-19",          # Fri 19 Nov 2032, candidate C
+    "people_conversation_minutes": 30,       # the half-hour skills conversation with each of the eleven
+    "standard_signed_time": "16:10",         # Tue 14 Dec 2032, ten past four
+    "next_census_read": "2033-03-25",        # Fri 25 Mar 2033, written under the date by Elena
+    "copperfield_second_build_working_days": 4,
     "panel_candidates": 3,
     "hr_cycle": "January 2033",
     "case_month": "September 2032",
