@@ -188,3 +188,6 @@ ch57:
 
 ch58:
 	$(BIN)/python -m haldenkit ch58 --workdir data
+
+ch59:
+	$(BIN)/python -m haldenkit ch59 --workdir data
