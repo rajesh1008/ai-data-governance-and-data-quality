@@ -104,6 +104,7 @@ make ch01
 | 55 | `python -m haldenkit ch55 --workdir data` | `haldenkit.assurance_pack` | `--inject pasted-figure`, `--inject stale-lineage`, `--inject mapping-by-name` |
 | 56 | `python -m haldenkit ch56 --workdir data` | `haldenkit.board_pack` | `--inject derived-inherits-best`, `--inject moved-baseline`, `--inject blank-gate-is-green` |
 | 57 | `python -m haldenkit ch57 --workdir data` | `haldenkit.roadmap` | `--inject dependency-after`, `--inject no-stop-rule`, `--inject capacity-blind` |
+| 58 | `python -m haldenkit ch58 --workdir data` | `haldenkit.outcome_ledger` | `--inject silent-drop`, `--inject hindsight-replan`, `--inject benefit-before-delivery` |
 
 `make ch27` through `make ch41` are also defined, and are equivalent to the `python -m haldenkit` commands above. The SQL under `pipelines/inventory/` is the Chapter 1 finance pipeline the reconciliation lab runs.
 
