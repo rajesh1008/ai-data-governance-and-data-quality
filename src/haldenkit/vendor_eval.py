@@ -35,6 +35,7 @@ GATE_DATE = dt.date(2031, 9, 18)        # Thu: gate register entry 32
 SPRINT_PLAN = dt.date(2031, 9, 29)      # Mon: the BI vendor's sprint plan arrives
 DIRECT_LINE_ENDS = dt.date(2031, 10, 31)  # Fri: the copilot's direct line closes, through the layer or switched off
 STANDARD = "HAL-VND-001"
+COPILOT_TABLES = "a governed figure, from the copilot's own tables"   # answer class key; named here so the f-string below parses on Python 3.11
 DAYS = (LOG_WINDOW[1] - LOG_WINDOW[0]).days + 1
 
 # ---------------------------------------------------------------- the vendor models in scope
@@ -376,7 +377,7 @@ def update_evaluations() -> OrderedDict:
         ("VU2", ("pass", "layer connector speaks 2026-07-28")),
         ("VU3", ("fail", e["identity_of_external_connector"])),
         ("VU4", ("pass", "one tool: the layer connector")),
-        ("VU5", ("condition", f"governed figures right {e['by_class']['a governed figure, from the copilot\'s own tables']['right']} of 40 from its own tables, "
+        ("VU5", ("condition", f"governed figures right {e['by_class'][COPILOT_TABLES]['right']} of 40 from its own tables, "
                               f"{e['by_class']['a governed figure, through the layer connector']['right']} of 40 through the layer")),
         ("VU6", ("fail", "new default on: " + e["default_on_in_release"])),
         ("VU7", ("fail", "chat history and the vendor's 38 KPIs exportable only as a screen report")),
